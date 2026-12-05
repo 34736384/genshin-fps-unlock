@@ -1,10 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace unlockfps_nc.Model
+﻿namespace unlockfps_nc.Model
 {
     public class Config
     {
@@ -29,7 +23,7 @@ namespace unlockfps_nc.Model
         public int Priority { get; set; } = 3;
         public string AdditionalCommandLine { get; set; } = "";
 
-        public long LastVersionNotify { get; set; } = 0;
+        public long LastVersionNotify { get; set; }
 
         public List<string> DllList { get; set; } = new();
     }

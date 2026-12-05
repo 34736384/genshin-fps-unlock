@@ -1,17 +1,17 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
 using unlockfps_nc.Model;
 
 namespace unlockfps_nc.Service
 {
     public class ConfigService
     {
-        private static readonly string ConfigName = "fps_config.json";
-        private object _lock = new();
+        public const int MinFps = 1;
+        public const int MaxFps = 1000;
+
+        private const string ConfigName = "fps_config.json";
+        private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+        private readonly object _lock = new();
 
         public Config Config { get; private set; } = new();
 
@@ -21,43 +21,42 @@ namespace unlockfps_nc.Service
             Sanitize();
         }
 
+        private static string FullPath => Path.Combine(AppContext.BaseDirectory, ConfigName);
+
         private void Load()
         {
-            var configPath = GetFullPath();
-
-            if (!File.Exists(configPath))
+            if (!File.Exists(FullPath))
                 return;
 
-            var json = File.ReadAllText(configPath);
-            var config = JsonSerializer.Deserialize<Config>(json);
-
-            if (config != null)
-                Config = config;
-
+            try {
+                var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FullPath));
+                if (config != null)
+                    Config = config;
+            }
+            catch (JsonException) {
+                // corrupted config, fall back to defaults
+            }
         }
 
         private void Sanitize()
         {
-            Config.FPSTarget = Math.Clamp(Config.FPSTarget, 1, 1000);
+            Config.FPSTarget = Math.Clamp(Config.FPSTarget, MinFps, MaxFps);
             Config.Priority = Math.Clamp(Config.Priority, 0, 5);
             Config.CustomResX = Math.Clamp(Config.CustomResX, 200, 7680);
             Config.CustomResY = Math.Clamp(Config.CustomResY, 200, 4320);
             Config.MonitorNum = Math.Clamp(Config.MonitorNum, 1, 100);
-        }
-
-        private string GetFullPath()
-        {
-            var currentPath = AppContext.BaseDirectory;
-            return Path.Combine(currentPath, ConfigName);
+            Config.GamePath ??= "";
+            Config.AdditionalCommandLine ??= "";
+            Config.DllList ??= new();
         }
 
         public void Save()
         {
             lock (_lock) {
-                var configPath = GetFullPath();
-                var json = JsonSerializer.Serialize(Config, new JsonSerializerOptions { WriteIndented = true });
+                var configPath = FullPath;
+                var json = JsonSerializer.Serialize(Config, SerializerOptions);
 
-                bool wasHidden = false;
+                var wasHidden = false;
                 if (File.Exists(configPath)) {
                     var attributes = File.GetAttributes(configPath);
                     if ((attributes & FileAttributes.Hidden) != 0) {
@@ -72,14 +71,10 @@ namespace unlockfps_nc.Service
                     sw.Write(json);
                 }
                 finally {
-                    if (wasHidden && File.Exists(configPath)) {
-                        var attributes = File.GetAttributes(configPath);
-                        File.SetAttributes(configPath, attributes | FileAttributes.Hidden);
-                    }
+                    if (wasHidden && File.Exists(configPath))
+                        File.SetAttributes(configPath, File.GetAttributes(configPath) | FileAttributes.Hidden);
                 }
             }
-
         }
-
     }
 }

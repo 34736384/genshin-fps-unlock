@@ -1,15 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
+﻿using System.Text;
 using Microsoft.Win32;
 using unlockfps_nc.Model;
+using unlockfps_nc.Resources;
 using unlockfps_nc.Service;
 using unlockfps_nc.Utility;
 
@@ -17,8 +9,7 @@ namespace unlockfps_nc
 {
     public partial class SetupForm : Form
     {
-        private CancellationTokenSource _cts;
-
+        private readonly CancellationTokenSource _cts = new();
         private readonly ConfigService _configService;
         private readonly Config _config;
 
@@ -26,18 +17,17 @@ namespace unlockfps_nc
         {
             InitializeComponent();
             _configService = configService;
-            _config = _configService.Config;
+            _config = configService.Config;
         }
 
         private void SetupForm_Load(object sender, EventArgs e)
         {
-            _cts = new();
-            Task.Run(PollProcess, _cts.Token);
-
-            LabelCurrentPath.Text = $@"Current Path: {_config.GamePath}";
-            LabelResult.Text = @"Searching...";
+            LabelCurrentPath.Text = string.Format(Strings.CurrentPathFormat, _config.GamePath);
+            LabelResult.Text = Strings.Searching;
             LabelResult.ForeColor = Color.Orange;
-            Task.Run(SearchGamePath, _cts.Token);
+
+            _ = Task.Run(SearchGamePath, _cts.Token);
+            _ = Task.Run(PollProcess, _cts.Token);
         }
 
         private void SetupForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -46,116 +36,105 @@ namespace unlockfps_nc
             _configService.Save();
         }
 
-        private async Task PollProcess()
-        {
-            // System.Diagnostics.Process will throw access denied
-            // use native win32 api instead
-
-            while (!_cts.Token.IsCancellationRequested)
-            {
-                await Task.Delay(1000);
-                IntPtr windowHandle = IntPtr.Zero;
-                IntPtr processHandle = IntPtr.Zero;
-                string processPath = string.Empty;
-
-                Native.EnumWindows((hWnd, lParam) =>
-                {
-                    const int maxCount = 256;
-                    StringBuilder sb = new StringBuilder(maxCount);
-
-                    Native.GetClassName(hWnd, sb, maxCount);
-                    if (sb.ToString() == "UnityWndClass")
-                    {
-                        Native.GetWindowThreadProcessId(hWnd, out var pid);
-                        processHandle = Native.OpenProcess(
-                            ProcessAccess.QUERY_LIMITED_INFORMATION |
-                            ProcessAccess.TERMINATE |
-                            StandardAccess.SYNCHRONIZE, false, pid);
-                        var foundPath = ProcessUtils.GetProcessPath(processHandle);
-                        if (!foundPath.Contains("YuanShen.exe") && !foundPath.Contains("GenshinImpact.exe"))
-                            return true;
-
-                        windowHandle = hWnd;
-                        processPath = foundPath;
-                        return false;
-                    }
-
-                    return true;
-                }, IntPtr.Zero);
-
-                if (windowHandle == IntPtr.Zero)
-                    continue;
-
-                Native.TerminateProcess(processHandle, 0);
-                Native.CloseHandle(processHandle);
-
-                if (string.IsNullOrEmpty(processPath))
-                {
-                    MessageBox.Show(@$"Failed to find process path{Environment.NewLine}Please use ""Browse"" instead", @"Error",
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                MessageBox.Show($@"Game Found!{Environment.NewLine}{processPath}", @"Success", MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-
-                _config.GamePath = processPath;
-                Invoke(Close);
-            }
-
-        }
-
         private void SearchGamePath()
         {
-            using var hypGlobal = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Cognosphere\HYP\1_1\hk4e_global");
-            using var hypCn = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\miHoYo\HYP\1_1\hk4e_cn");
+            var gamePaths = new List<string>();
+            foreach (var (keyPath, exeName) in GameInfo.LauncherKeys) {
+                using var key = Registry.CurrentUser.OpenSubKey(keyPath);
+                if (key?.GetValue("GameInstallPath") is not string installPath)
+                    continue;
 
-            List<string> gamePaths = new();
-
-            var installPathGlobal = hypGlobal?.GetValue("GameInstallPath") as string;
-            var installPathCn = hypCn?.GetValue("GameInstallPath") as string;
-
-            if (installPathGlobal != null) {
-                var path = Path.Combine(installPathGlobal, "GenshinImpact.exe");
-                gamePaths.Add(path.Replace('/', '\\'));
+                var path = Path.GetFullPath(Path.Combine(installPath, exeName));
+                if (File.Exists(path) && !gamePaths.Contains(path, StringComparer.OrdinalIgnoreCase))
+                    gamePaths.Add(path);
             }
 
-            if (installPathCn != null) {
-                var path = Path.Combine(installPathCn, "YuanShen.exe");
-                gamePaths.Add(path.Replace('/', '\\'));
-            }
+            if (_cts.IsCancellationRequested)
+                return;
 
-            Invoke(() =>
-            {
+            BeginInvoke(() => {
                 LabelResult.ForeColor = gamePaths.Count > 0 ? Color.Green : Color.Red;
-                LabelResult.Text = $@"Found {gamePaths.Count} installation of the game";
-                ComboResult.Items.AddRange(gamePaths.ToArray());
+                LabelResult.Text = string.Format(Strings.FoundInstallationsFormat, gamePaths.Count);
+                ComboResult.Items.AddRange(gamePaths.ToArray<object>());
                 if (gamePaths.Count > 0)
                     ComboResult.SelectedIndex = 0;
             });
         }
 
+        /// <summary>
+        /// Picks up the game path from a running game window. The game is left running: the unlocker attaches to it.
+        /// System.Diagnostics.Process can't read the path of the elevated game, so this uses the Win32 API directly.
+        /// </summary>
+        private async Task PollProcess()
+        {
+            var token = _cts.Token;
+            try {
+                while (!token.IsCancellationRequested) {
+                    await Task.Delay(1000, token);
+
+                    var processPath = FindRunningGamePath();
+                    if (string.IsNullOrEmpty(processPath))
+                        continue;
+
+                    _config.GamePath = processPath;
+                    BeginInvoke(() => {
+                        MessageBox.Show(this, string.Format(Strings.GameFoundFormat, processPath), Strings.Success,
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        Close();
+                    });
+                    return;
+                }
+            }
+            catch (OperationCanceledException) {
+            }
+        }
+
+        private static string FindRunningGamePath()
+        {
+            var result = string.Empty;
+            var className = new StringBuilder(256);
+
+            Native.EnumWindows((hWnd, _) =>
+            {
+                Native.GetClassName(hWnd, className, className.Capacity);
+                if (className.ToString() != ProcessUtils.UnityWindowClass)
+                    return true;
+
+                Native.GetWindowThreadProcessId(hWnd, out var pid);
+                var processHandle = Native.OpenProcess(ProcessAccess.QUERY_LIMITED_INFORMATION, false, pid);
+                if (processHandle == IntPtr.Zero)
+                    return true;
+
+                try {
+                    var path = ProcessUtils.GetProcessPath(processHandle);
+                    if (!GameInfo.IsGameExe(path))
+                        return true;
+
+                    result = path;
+                    return false;
+                }
+                finally {
+                    Native.CloseHandle(processHandle);
+                }
+            }, IntPtr.Zero);
+
+            return result;
+        }
+
         private void BtnBrowse_Click(object sender, EventArgs e)
         {
-            if (BrowseDialog.ShowDialog() != DialogResult.OK)
+            if (BrowseDialog.ShowDialog(this) != DialogResult.OK)
                 return;
 
             var selectedFile = BrowseDialog.FileName;
-            var fileName = Path.GetFileNameWithoutExtension(selectedFile);
-            var directory = Path.GetDirectoryName(selectedFile);
-
-            if (fileName != "GenshinImpact" && fileName != "YuanShen")
-            {
-                MessageBox.Show(
-                    $@"Please select the game exe{Environment.NewLine}GenshinImpact.exe or YuanShen.exe",
-                    @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!GameInfo.IsGameExe(selectedFile)) {
+                MessageBox.Show(this, string.Format(Strings.SelectGameExeFormat, string.Join(" / ", GameInfo.ExeNames)),
+                    Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
-            var dataDir = Path.Combine(directory, $"{fileName}_Data");
-            if (!Directory.Exists(dataDir))
-            {
-                MessageBox.Show(@"That's not the right place", @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!Directory.Exists(GameInfo.GetDataFolder(selectedFile))) {
+                MessageBox.Show(this, Strings.WrongFolder, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -165,8 +144,7 @@ namespace unlockfps_nc
 
         private void BtnConfirm_Click(object sender, EventArgs e)
         {
-            var selectedPath = (string)ComboResult.SelectedItem;
-            if (string.IsNullOrEmpty(selectedPath))
+            if (ComboResult.SelectedItem is not string selectedPath || string.IsNullOrEmpty(selectedPath))
                 return;
 
             _config.GamePath = selectedPath;

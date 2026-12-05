@@ -1,44 +1,40 @@
 using System.Diagnostics;
-using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Json;
 using unlockfps_nc.Model;
+using unlockfps_nc.Resources;
 using unlockfps_nc.Service;
 
 namespace unlockfps_nc
 {
     public partial class MainForm : Form
     {
-        private Point _windowLocation;
-        private Size _windowSize;
+        private const string VersionUrl = "https://ys.ex-m.net/fps-unlock/version";
+        private static readonly TimeSpan VersionNotifyInterval = TimeSpan.FromDays(7);
 
         private readonly ConfigService _configService;
         private readonly Config _config;
         private readonly ProcessService _processService;
 
-        private bool _notifyOnce = false;
+        private Point _windowLocation;
+        private Size _windowSize;
+        private bool _notifyOnce;
 
-        public MainForm(
-            ConfigService configService,
-            ProcessService processService)
+        public MainForm(ConfigService configService, ProcessService processService)
         {
             InitializeComponent();
             _configService = configService;
-            _config = _configService.Config;
+            _config = configService.Config;
             _processService = processService;
+            _processService.AutoCloseRequested += () => BeginInvoke(Application.Exit);
+
             SetupBindings();
         }
 
-        private void SettingsMenuItem_Click(object sender, EventArgs e)
+        private void SetupBindings()
         {
-            var settingsForm = Program.ServiceProvider.GetRequiredService<SettingsForm>();
-            settingsForm.ShowDialog();
-        }
-
-        private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
-        {
-            _configService.Save();
-            _processService.OnFormClosing();
-            NotifyIconMain.Visible = false;
+            InputFPS.DataBindings.Add(nameof(InputFPS.Value), _config, nameof(Config.FPSTarget), true, DataSourceUpdateMode.OnPropertyChanged);
+            SliderFPS.DataBindings.Add(nameof(SliderFPS.Value), _config, nameof(Config.FPSTarget), true, DataSourceUpdateMode.OnPropertyChanged);
+            CBAutoStart.DataBindings.Add(nameof(CBAutoStart.Checked), _config, nameof(Config.AutoStart), true, DataSourceUpdateMode.OnPropertyChanged);
         }
 
         private void MainForm_Load(object sender, EventArgs e)
@@ -47,42 +43,17 @@ namespace unlockfps_nc
 
             _windowLocation = Location;
             _windowSize = Size;
+
             if (_config.AutoStart)
-                BtnStartGame_Click(null, null);
+                StartGame();
             else if (_config.StartMinimized)
                 WindowState = FormWindowState.Minimized;
         }
 
-        private void SetupBindings()
+        private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
-            InputFPS.DataBindings.Add("Value", _config, "FPSTarget", true, DataSourceUpdateMode.OnPropertyChanged);
-            SliderFPS.DataBindings.Add("Value", _config, "FPSTarget", true, DataSourceUpdateMode.OnPropertyChanged);
-            CBAutoStart.DataBindings.Add("Checked", _config, "AutoStart", true, DataSourceUpdateMode.OnPropertyChanged);
-        }
-
-        private void SetupMenuItem_Click(object sender, EventArgs e)
-        {
-            ShowSetupForm();
-        }
-
-        private void BtnStartGame_Click(object sender, EventArgs e)
-        {
-            if (!File.Exists(_config.GamePath))
-                ShowSetupForm();
-
-            if (_processService.StartGame())
-                WindowState = FormWindowState.Minimized;
-        }
-
-        private void ShowSetupForm()
-        {
-            var setupForm = Program.ServiceProvider.GetRequiredService<SetupForm>();
-            setupForm.ShowDialog();
-        }
-
-        private void ExitMenuItem_Click(object sender, EventArgs e)
-        {
-            Application.Exit();
+            _configService.Save();
+            NotifyIconMain.Visible = false;
         }
 
         private void MainForm_Resize(object sender, EventArgs e)
@@ -91,33 +62,54 @@ namespace unlockfps_nc
                 NotifyAndHide();
         }
 
+        private void BtnStartGame_Click(object sender, EventArgs e) => StartGame();
+
+        private void StartGameMenuItem_Click(object sender, EventArgs e) => StartGame();
+
+        private void StartGame()
+        {
+            if (!File.Exists(_config.GamePath))
+                ShowSetupForm();
+
+            if (_processService.StartGame())
+                WindowState = FormWindowState.Minimized;
+        }
+
+        private void SettingsMenuItem_Click(object sender, EventArgs e)
+        {
+            using var settingsForm = new SettingsForm(_configService);
+            settingsForm.ShowDialog(this);
+        }
+
+        private void SetupMenuItem_Click(object sender, EventArgs e) => ShowSetupForm();
+
+        private void ShowSetupForm()
+        {
+            using var setupForm = new SetupForm(_configService);
+            setupForm.ShowDialog(this);
+        }
+
+        private void AboutMenuItem_Click(object sender, EventArgs e)
+        {
+            using var aboutForm = new AboutForm();
+            aboutForm.ShowDialog(this);
+        }
+
+        private void ExitMenuItem_Click(object sender, EventArgs e) => Application.Exit();
+
+        private void NotifyIconMain_DoubleClick(object sender, EventArgs e) => RestoreFromTray();
+
         private void NotifyAndHide()
         {
+            NotifyIconMain.Visible = true;
+            NotifyIconMain.Text = string.Format(Strings.TrayTextFormat, _config.FPSTarget);
             if (!_notifyOnce) {
-                NotifyIconMain.Visible = true;
-                NotifyIconMain.Text = $@"FPS Unlocker (FPS: {_config.FPSTarget})";
                 NotifyIconMain.ShowBalloonTip(500);
                 _notifyOnce = true;
             }
 
             ShowInTaskbar = false;
             Hide();
-        }
-
-        private void NotifyIconMain_DoubleClick(object sender, EventArgs e)
-        {
-            RestoreFromTray();
-        }
-
-        private void AboutMenuItem_Click(object sender, EventArgs e)
-        {
-            var aboutForm = new AboutForm();
-            aboutForm.ShowDialog();
-        }
-
-        private void StartGameMenuItem_Click(object sender, EventArgs e)
-        {
-            BtnStartGame_Click(sender, e);
         }
 
         public void RestoreFromTray()
@@ -133,58 +125,38 @@ namespace unlockfps_nc
             Show();
             Activate();
             TopMost = false;
-            
+
             Location = _windowLocation;
             Size = _windowSize;
         }
 
-        async Task CheckVersion()
+        private async Task CheckVersion()
         {
-
-            using var client = new HttpClient();
-            try
-            {
-                var response = await client.GetAsync("https://ys.ex-m.net/fps-unlock/version");
-                response.EnsureSuccessStatusCode();
-                var content = await response.Content.ReadAsStringAsync();
-                var remoteVersion = JsonSerializer.Deserialize<VersionInfo>(content);
-                
+            try {
+                using var client = new HttpClient();
+                var remoteVersion = await client.GetFromJsonAsync<VersionInfo>(VersionUrl);
                 if (remoteVersion == null || remoteVersion.Version <= Program.Version)
                     return;
 
                 var utcNow = DateTimeOffset.UtcNow;
-                var lastNotify = DateTimeOffset.FromUnixTimeSeconds(_config.LastVersionNotify);
-                if (utcNow - lastNotify < TimeSpan.FromDays(7))
+                if (utcNow - DateTimeOffset.FromUnixTimeSeconds(_config.LastVersionNotify) < VersionNotifyInterval)
                     return;
 
-                var message = $@"A new version is available!{Environment.NewLine}" +
-                              $@"Current version: {Program.Version}{Environment.NewLine}" +
-                              $@"Latest version: {remoteVersion.Version}{Environment.NewLine}" +
-                              $@"Would you like to go to the release page?";
+                var message = string.Format(Strings.NewVersionFormat, Program.Version, remoteVersion.Version);
+                var result = MessageBox.Show(message, Strings.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                    MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
 
-                var result = MessageBox.Show(message, @"FPS Unlocker", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1,
-                    MessageBoxOptions.DefaultDesktopOnly);
-                
                 if (result == DialogResult.Yes) {
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = remoteVersion.Url,
-                        UseShellExecute = true
-                    };
-                    Process.Start(psi);
+                    Process.Start(new ProcessStartInfo { FileName = remoteVersion.Url, UseShellExecute = true });
                 }
                 else {
                     _config.LastVersionNotify = utcNow.ToUnixTimeSeconds();
                     _configService.Save();
                 }
-
             }
-            catch
-            {
-                // ignored
+            catch {
+                // offline or unexpected response: ignored
             }
-
         }
-
     }
 }

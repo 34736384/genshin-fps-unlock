@@ -1,150 +1,208 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
-using System.Linq;
-using System.Net.NetworkInformation;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
+using unlockfps_nc.Resources;
 using unlockfps_nc.Utility;
 
 namespace unlockfps_nc.Service
 {
-    public enum IpcStatus
+    // Must match IPCStatus in UnlockerStub/dllmain.cpp
+    public enum IpcStatus : byte
     {
         None = 0,
         Error,
         Ready
     }
 
-    [StructLayout(LayoutKind.Sequential, Pack = 8)]
-    public struct IpcData
+    /// <summary>
+    /// Shared memory with the stub inside the game, and loading the stub into the game with a SetWindowsHookEx window hook.
+    /// </summary>
+    public sealed class IpcService(ConfigService configService) : IDisposable
     {
-        public IpcStatus Status;
-        public int Framerate;
-        public bool PowerSave;
-        public bool UseMobileUI;
-    }
+        private const string SharedMemoryName = @"Global\2DE95FDC-6AB7-4593-BFE6-760DD4AB422B";
+        private const int SharedMemorySize = 4096;
+        private const string StubResourceName = "UnlockerStub.dll";
+        private static readonly TimeSpan StubTimeout = TimeSpan.FromSeconds(20);
 
-    public class IpcService(ConfigService configService) : IDisposable
-    {
-        private MemoryMappedFile? _sharedMemory = null;
-        private MemoryMappedViewAccessor? _sharedMemoryAccessor = null;
-        private string _stubPath = string.Empty;
-        private ModuleGuard _stubModule = IntPtr.Zero;
-        private IntPtr _wndHook = IntPtr.Zero;
+        // IPCData layout in dllmain.cpp (struct aligned to 8)
+        private const long StatusOffset = 0;      // int8, written by the stub
+        private const long FramerateOffset = 4;   // int32
+        private const long PowerSaveOffset = 8;   // bool
+        private const long UseMobileUIOffset = 9; // bool
 
-        public bool Start(int processId)
+        private readonly object _lock = new();
+        private MemoryMappedFile? _sharedMemory;
+        private MemoryMappedViewAccessor? _accessor;
+        private IntPtr _stubModule = IntPtr.Zero;
+
+        public IpcStatus Status
         {
-            _sharedMemory ??= MemoryMappedFile.CreateOrOpen(@"Global\2DE95FDC-6AB7-4593-BFE6-760DD4AB422B", 4096, MemoryMappedFileAccess.ReadWrite);
-            _sharedMemoryAccessor ??= _sharedMemory.CreateViewAccessor();
-            if (_sharedMemoryAccessor == null) {
-                MessageBox.Show(@"Failed to create shared memory.", @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return false;
+            get
+            {
+                lock (_lock)
+                    return _accessor == null ? IpcStatus.None : (IpcStatus)_accessor.ReadByte(StatusOffset);
+            }
+        }
+
+        public string StubPath { get; } = Path.Combine(AppContext.BaseDirectory, StubResourceName);
+
+        /// <summary>
+        /// Opens the shared memory and publishes the current settings.
+        /// Returns true if a stub is already running in the game (e.g. the unlocker was restarted while the game kept running).
+        /// </summary>
+        private bool Open()
+        {
+            lock (_lock) {
+                _sharedMemory ??= MemoryMappedFile.CreateOrOpen(SharedMemoryName, SharedMemorySize, MemoryMappedFileAccess.ReadWrite);
+                _accessor ??= _sharedMemory.CreateViewAccessor();
             }
 
             Update();
+            return Status == IpcStatus.Ready;
+        }
 
-            _sharedMemoryAccessor.Read(0, out IpcData ipcData);
-            if (ipcData.Status == IpcStatus.Ready)
-                return true;
-            if (ipcData.Status == IpcStatus.Error)
-                return false;
+        /// <summary>Publishes the current settings. Does not touch the status field, which belongs to the stub.</summary>
+        public void Update()
+        {
+            var config = configService.Config;
+            lock (_lock) {
+                if (_accessor == null)
+                    return;
 
-            _stubPath = GetUnlockerStubPath();
-            _stubModule = Native.LoadLibrary(_stubPath);
-            if (_stubModule == IntPtr.Zero)
-            {
-                string errorMessage = $@"Failed to load stub module: {Marshal.GetLastWin32Error()}{Environment.NewLine}{Marshal.GetLastPInvokeErrorMessage()}";
-                MessageBox.Show(errorMessage, @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return false;
+                _accessor.Write(FramerateOffset, config.FPSTarget);
+                _accessor.Write(PowerSaveOffset, config.UsePowerSave);
+                _accessor.Write(UseMobileUIOffset, config.UseMobileUI);
             }
-
-            var stubWndProc = Native.GetProcAddress(_stubModule, "WndProc");
-            var targetWindow = ProcessUtils.GetWindowFromProcessId(processId);
-            var threadId = Native.GetWindowThreadProcessId(targetWindow, out uint _);
-
-            _wndHook = Native.SetWindowsHookEx(3, stubWndProc, _stubModule, threadId);
-            if (_wndHook == IntPtr.Zero)
-            {
-                string errorMessage = $@"Failed to set window hook: {Marshal.GetLastWin32Error()}{Environment.NewLine}{Marshal.GetLastPInvokeErrorMessage()}";
-                MessageBox.Show(errorMessage, @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return false;
-            }
-
-            if (!Native.PostThreadMessage(threadId, 0, IntPtr.Zero, IntPtr.Zero))
-            {
-                string errorMessage = $@"Failed to post thread message: {Marshal.GetLastWin32Error()}{Environment.NewLine}{Marshal.GetLastPInvokeErrorMessage()}";
-                MessageBox.Show(errorMessage, @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return false;
-            }
-
-            int retryCount = 0;
-            while (true) {
-                _sharedMemoryAccessor.Read(0, out ipcData);
-
-                if (ipcData.Status == IpcStatus.Ready)
-                    break;
-
-                if (ipcData.Status == IpcStatus.Error)
-                    return false;
-
-                if (retryCount >= 20) {
-                    MessageBox.Show(@"Failed to start the unlocker.", @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return false;
-                }
-
-                retryCount++;
-                Task.Delay(1000).Wait();
-            }
-
-            return true;
         }
 
         public void OnGameExit()
         {
-            var ipcData = new IpcData
-            {
-                Status = IpcStatus.None,
-            };
-
-            _sharedMemoryAccessor?.Write(0, ref ipcData);
+            lock (_lock)
+                _accessor?.Write(StatusOffset, 0);
         }
 
-        public void Update()
+        /// <summary>
+        /// Gets the stub running in the game: installs a WH_GETMESSAGE hook on the game's window thread so Windows loads the stub into the game.
+        /// The stub pins itself, so the hook is removed again once it reports back.
+        /// </summary>
+        public bool Attach(IntPtr gameWindow, Process process)
         {
-            var ipcData = new IpcData
-            {
-                Framerate = configService.Config.FPSTarget,
-                PowerSave = configService.Config.UsePowerSave,
-                UseMobileUI = configService.Config.UseMobileUI,
-            };
+            if (Open())
+                return true;
 
-            _sharedMemoryAccessor?.Write(0, ref ipcData);
-        }
+            lock (_lock)
+                _accessor!.Write(StatusOffset, 0);
 
-        private string GetUnlockerStubPath()
-        {
-            var assembly = Assembly.GetExecutingAssembly();
-            using var stream = assembly.GetManifestResourceStream("unlockfps_nc.Resources.UnlockerStub.dll");
+            ExtractStub();
 
-            var filePath = Path.Combine(AppContext.BaseDirectory, "UnlockerStub.dll");
+            if (_stubModule == IntPtr.Zero) {
+                _stubModule = Native.LoadLibrary(StubPath);
+                if (_stubModule == IntPtr.Zero) {
+                    ShowError(string.Format(Strings.StubLoadFailedFormat, ProcessUtils.LastErrorText()));
+                    return false;
+                }
+            }
+
+            var stubWndProc = Native.GetProcAddress(_stubModule, "WndProc");
+            var threadId = Native.GetWindowThreadProcessId(gameWindow, out _);
+            if (stubWndProc == IntPtr.Zero || threadId == 0) {
+                ShowError(Strings.StubHookResolveFailed);
+                return false;
+            }
+
+            var hook = Native.SetWindowsHookEx(Native.WH_GETMESSAGE, stubWndProc, _stubModule, threadId);
+            if (hook == IntPtr.Zero) {
+                ShowError(string.Format(Strings.WindowHookFailedFormat, ProcessUtils.LastErrorText()));
+                return false;
+            }
 
             try {
-                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write);
-                stream.CopyTo(fileStream);
-            }
-            catch (Exception) { }
+                // wake the thread so it runs the hook (and loads the stub) right away
+                if (!Native.PostThreadMessage(threadId, Native.WM_NULL, IntPtr.Zero, IntPtr.Zero)) {
+                    ShowError(string.Format(Strings.PostMessageFailedFormat, ProcessUtils.LastErrorText()));
+                    return false;
+                }
 
-            return filePath;
+                return WaitForStub(process);
+            }
+            finally {
+                Native.UnhookWindowsHookEx(hook);
+            }
         }
+
+        /// <summary>Waits for the stub inside the game to report Ready or Error.</summary>
+        private bool WaitForStub(Process process)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (true) {
+                switch (Status) {
+                    case IpcStatus.Ready:
+                        return true;
+                    case IpcStatus.Error:
+                        return false; // the stub already showed the reason
+                }
+
+                if (process.HasExited)
+                    return false;
+
+                if (stopwatch.Elapsed > StubTimeout) {
+                    ShowError(Strings.StubNoResponse);
+                    return false;
+                }
+
+                Thread.Sleep(250);
+            }
+        }
+
+        /// <summary>Writes the embedded stub next to the unlocker, unless an identical copy is already there.</summary>
+        private void ExtractStub()
+        {
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(StubResourceName);
+            if (stream == null)
+                return;
+
+            try {
+                if (File.Exists(StubPath)) {
+                    using var file = new FileStream(StubPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    if (file.Length == stream.Length && ContentEquals(stream, file))
+                        return;
+                }
+
+                stream.Seek(0, SeekOrigin.Begin);
+                using var output = new FileStream(StubPath, FileMode.Create, FileAccess.Write);
+                stream.CopyTo(output);
+            }
+            catch (IOException) {
+                // in use (loaded by this process or a running game): the loaded copy is what will be used anyway
+            }
+            catch (UnauthorizedAccessException) {
+            }
+        }
+
+        private static bool ContentEquals(Stream a, Stream b)
+        {
+            a.Seek(0, SeekOrigin.Begin);
+            Span<byte> bufferA = stackalloc byte[4096];
+            Span<byte> bufferB = stackalloc byte[4096];
+            while (true) {
+                var readA = a.ReadAtLeast(bufferA, bufferA.Length, throwOnEndOfStream: false);
+                var readB = b.ReadAtLeast(bufferB, bufferB.Length, throwOnEndOfStream: false);
+                if (readA != readB || !bufferA[..readA].SequenceEqual(bufferB[..readB]))
+                    return false;
+                if (readA == 0)
+                    return true;
+            }
+        }
+
+        private static void ShowError(string message)
+            => MessageBox.Show(message, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         public void Dispose()
         {
-            _sharedMemoryAccessor?.Dispose();
+            _accessor?.Dispose();
             _sharedMemory?.Dispose();
-            _stubModule.Dispose();
+            if (_stubModule != IntPtr.Zero)
+                Native.FreeLibrary(_stubModule);
         }
     }
 }

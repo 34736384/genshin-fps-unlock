@@ -1,26 +1,35 @@
-﻿using Microsoft.Win32;
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Net;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading.Tasks;
+using Microsoft.Win32;
 using unlockfps_nc.Model;
+using unlockfps_nc.Resources;
 using unlockfps_nc.Utility;
 
 namespace unlockfps_nc.Service
 {
-    public class ProcessService
+    public sealed class ProcessService : IDisposable
     {
+        // Config.Priority index -> priority class (matches the combo box order in SettingsForm)
+        private static readonly uint[] PriorityClasses =
+        [
+            0x00000100, // Realtime
+            0x00000080, // High
+            0x00008000, // Above normal
+            0x00000020, // Normal
+            0x00004000, // Below normal
+            0x00000040, // Idle
+        ];
+
         private readonly CancellationTokenSource _cts = new();
-        private IntPtr _gameHandle = IntPtr.Zero;
-        private int _gamePid = 0;
-
         private readonly Config _config;
-
         private readonly IpcService _ipcService;
+
+        private IntPtr _gameHandle = IntPtr.Zero;
+        private int _gamePid;
+
+        /// <summary>Raised on a background thread when the game started by the unlocker exits and AutoClose is on.</summary>
+        public event Action? AutoCloseRequested;
 
         public ProcessService(ConfigService configService, IpcService ipcService)
         {
@@ -33,13 +42,12 @@ namespace unlockfps_nc.Service
         public bool StartGame()
         {
             if (!File.Exists(_config.GamePath)) {
-                MessageBox.Show(@"Game path is invalid.", @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ShowError(Strings.GamePathInvalid);
                 return false;
             }
 
             if (IsGameRunning()) {
-                MessageBox.Show(@"An instance of the game is already running.", @"Error", MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                ShowError(Strings.GameAlreadyRunning);
                 return false;
             }
 
@@ -49,32 +57,36 @@ namespace unlockfps_nc.Service
             }
 
             if (_config.UseHDR) {
-                var subKeyName = Path.GetFileName(_config.GamePath) == "YuanShen.exe" ? "原神" : "Genshin Impact";
                 try {
-                    using var key = Registry.CurrentUser.CreateSubKey($@"Software\miHoYo\{subKeyName}");
-                    key.SetValue("WINDOWS_HDR_ON_h3132281285", 1);
+                    using var key = Registry.CurrentUser.CreateSubKey(GameInfo.GetPlayerPrefsKey(_config.GamePath));
+                    key.SetValue("WINDOWS_HDR_ON_h3132281285", 1, RegistryValueKind.DWord);
                 }
-                catch(Exception e) {
-                    MessageBox.Show($@"Failed to enable HDR: {e.Message}", @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                catch (Exception e) {
+                    ShowError($"Failed to enable HDR: {e.Message}");
                 }
             }
 
-            STARTUPINFO si = new();
-            uint creationFlag = _config.SuspendLoad ? 4u : 0u;
+            var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
+            var creationFlags = _config.SuspendLoad ? Native.CREATE_SUSPENDED : 0u;
             var gameFolder = Path.GetDirectoryName(_config.GamePath);
 
-            if (!Native.CreateProcess(_config.GamePath, BuildCommandLine(), IntPtr.Zero, IntPtr.Zero, false, creationFlag, IntPtr.Zero, gameFolder, ref si, out var pi)) {
-                MessageBox.Show(
-                    $@"CreateProcess failed ({Marshal.GetLastWin32Error()}){Environment.NewLine} {Marshal.GetLastPInvokeErrorMessage()}",
-                    @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!Native.CreateProcess(_config.GamePath, BuildCommandLine(), IntPtr.Zero, IntPtr.Zero, false, creationFlags,
+                    IntPtr.Zero, gameFolder, ref si, out var pi)) {
+                ShowError(string.Format(Strings.CreateProcessFailedFormat, ProcessUtils.LastErrorText()));
                 return false;
             }
 
-            if (!ProcessUtils.InjectDlls(pi.hProcess, _config.DllList)) {
-                MessageBox.Show(
-                    $@"Dll Injection failed ({Marshal.GetLastWin32Error()}){Environment.NewLine} {Marshal.GetLastPInvokeErrorMessage()}",
-                    @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!Native.SetPriorityClass(pi.hProcess, PriorityClasses[_config.Priority]))
+                Debug.WriteLine($"SetPriorityClass failed {ProcessUtils.LastErrorText()}");
+
+#if !RELEASEMIN
+            foreach (var dll in _config.DllList) {
+                if (!ProcessUtils.InjectDll(pi.hProcess, dll, out var error)) {
+                    ShowError(string.Format(Strings.DllInjectionFailedFormat, Path.GetFileName(dll), error));
+                    break;
+                }
             }
+#endif
 
             if (_config.SuspendLoad)
                 Native.ResumeThread(pi.hThread);
@@ -86,70 +98,105 @@ namespace unlockfps_nc.Service
             return true;
         }
 
-        public void OnFormClosing()
-        {
-            _cts.Cancel();
-            Native.CloseHandle(_gameHandle);
-        }
-
         private bool IsGameRunning()
         {
-            if (_gameHandle == IntPtr.Zero)
-                return false;
+            if (_gameHandle != IntPtr.Zero && Native.GetExitCodeProcess(_gameHandle, out var exitCode) && exitCode == Native.STILL_ACTIVE)
+                return true;
 
-            if (!Native.GetExitCodeProcess(_gameHandle, out var exitCode))
-                return false;
+            // also catch a game started by the launcher or a previous unlocker session
+            using var process = FindGameProcess();
+            return process != null;
+        }
 
-            return exitCode == 259; // STILL_ACTIVE
+        private static Process? FindGameProcess()
+        {
+            foreach (var name in GameInfo.ProcessNames) {
+                var processes = Process.GetProcessesByName(name);
+                for (var i = 1; i < processes.Length; i++)
+                    processes[i].Dispose();
+                if (processes.Length > 0)
+                    return processes[0];
+            }
+            return null;
         }
 
         private async Task UnlockerPoll()
         {
-            while (!_cts.IsCancellationRequested) {
+            var token = _cts.Token;
+            try {
+                while (!token.IsCancellationRequested) {
+                    await Task.Delay(1000, token);
 
-                await Task.Delay(1000, _cts.Token);
-                using var process = Process.GetProcesses()
-                    .FirstOrDefault(x => x is { ProcessName: "GenshinImpact" } or { ProcessName: "YuanShen" });
-                if (process == null)
-                    continue;
+                    using var process = FindGameProcess();
+                    if (process == null)
+                        continue;
 
-                while (!ProcessUtils.IsWindowDrawing(process.MainWindowHandle) && !_cts.IsCancellationRequested)
-                    await Task.Delay(1000, _cts.Token);
+                    if (await AttachAsync(process, token)) {
+                        while (!process.HasExited && !token.IsCancellationRequested) {
+                            _ipcService.Update();
+                            await Task.Delay(62, token);
+                        }
+                    }
+                    else {
+                        // don't retry against the same process, wait for the next one
+                        await process.WaitForExitAsync(token);
+                    }
 
-                if (!_ipcService.Start(process.Id))
-                    return;
+                    _ipcService.OnGameExit();
 
-                while (!process.HasExited && !_cts.IsCancellationRequested) {
-                    _ipcService.Update();
-                    await Task.Delay(62, _cts.Token);
+                    if (process.Id == _gamePid && _config.AutoClose) {
+                        AutoCloseRequested?.Invoke();
+                        return;
+                    }
+
+                    await Task.Delay(5000, token);
                 }
-
-                if (_gameHandle != IntPtr.Zero && _config.AutoClose) {
-                    Application.Exit();
-                }
-
-                _ipcService.OnGameExit();
-                await Task.Delay(5000, _cts.Token);
             }
+            catch (OperationCanceledException) {
+            }
+        }
+
+        /// <summary>Waits for the game window to be drawn, then loads the stub into the game.</summary>
+        private async Task<bool> AttachAsync(Process process, CancellationToken token)
+        {
+            IntPtr window;
+            while (!ProcessUtils.IsWindowDrawing(window = ProcessUtils.FindUnityWindow(process.Id))) {
+                if (process.HasExited)
+                    return false;
+                await Task.Delay(1000, token);
+            }
+
+            return await Task.Run(() => _ipcService.Attach(window, process), token);
         }
 
         private string BuildCommandLine()
         {
-            string commandLine = $"{_config.GamePath} ";
+            var commandLine = new StringBuilder($"\"{_config.GamePath}\" ");
             if (_config.PopupWindow)
-                commandLine += "-popupwindow ";
+                commandLine.Append("-popupwindow ");
 
             if (_config.UseCustomRes)
-                commandLine += $"-screen-width {_config.CustomResX} -screen-height {_config.CustomResY} ";
+                commandLine.Append($"-screen-width {_config.CustomResX} -screen-height {_config.CustomResY} ");
 
-            commandLine += $"-screen-fullscreen {(_config.Fullscreen ? 1 : 0)} ";
+            commandLine.Append($"-screen-fullscreen {(_config.Fullscreen ? 1 : 0)} ");
             if (_config.Fullscreen)
-                commandLine += $"-window-mode {(_config.IsExclusiveFullscreen ? "exclusive" : "borderless")} ";
+                commandLine.Append($"-window-mode {(_config.IsExclusiveFullscreen ? "exclusive" : "borderless")} ");
 
-            commandLine += $"-monitor {_config.MonitorNum} ";
-            commandLine += $"{_config.AdditionalCommandLine} ";
-            return commandLine;
+            commandLine.Append($"-monitor {_config.MonitorNum} ");
+            commandLine.Append(_config.AdditionalCommandLine);
+            return commandLine.ToString().TrimEnd();
         }
 
+        private static void ShowError(string message)
+            => MessageBox.Show(message, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            if (_gameHandle != IntPtr.Zero) {
+                Native.CloseHandle(_gameHandle);
+                _gameHandle = IntPtr.Zero;
+            }
+        }
     }
 }

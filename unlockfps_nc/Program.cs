@@ -1,92 +1,79 @@
-using Microsoft.Extensions.DependencyInjection;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Security.Principal;
+using unlockfps_nc.Model;
+using unlockfps_nc.Resources;
 using unlockfps_nc.Service;
-using unlockfps_nc.Utility;
 
 namespace unlockfps_nc
 {
     internal static class Program
     {
-        private static readonly string MutexName = "286B345F-A2EB-4FF3-83E9-2DD83B87694A";
-        private static readonly string EventName = "B2ABB8F2-E6B2-4E31-8A11-15F969ADF755";
-        public static IServiceProvider ServiceProvider { get; private set; }
-        public static int Version => 3500;
+        private const string MutexName = "286B345F-A2EB-4FF3-83E9-2DD83B87694A";
+        private const string EventName = "B2ABB8F2-E6B2-4E31-8A11-15F969ADF755";
+
+        /// <summary>Compared with the version check endpoint; shown as major.minor.build in the about box.</summary>
+        public const int Version = 3500;
 
         [STAThread]
-        static void Main()
+        private static void Main()
         {
-            if (File.Exists("YuanShen.exe") || File.Exists("GenshinImpact.exe"))
-            {
-                MessageBox.Show(@"Do not place the unlocker in the game folder.", @"Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (GameInfo.ExeNames.Any(name => File.Exists(name) || File.Exists(Path.Combine(AppContext.BaseDirectory, name)))) {
+                MessageBox.Show(Strings.UnlockerInGameFolder, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
             using var mutex = new Mutex(true, MutexName, out var isFirst);
-
             if (!isFirst) {
-                // second instance
+                // second instance: ask the running one to come back from the tray
                 try {
                     using var evt = EventWaitHandle.OpenExisting(EventName);
                     evt.Set();
                 }
-                catch { }
+                catch {
+                    // ignored
+                }
+                return;
+            }
+
+            if (!IsAdministrator()) {
+                // release the mutex first so the elevated instance becomes the first instance
+                mutex.ReleaseMutex();
+                mutex.Dispose();
+                try {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = Application.ExecutablePath,
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    });
+                }
+                catch {
+                    // ignored (UAC prompt cancelled)
+                }
                 return;
             }
 
             using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
             _ = Task.Run(() => {
                 while (showEvent.WaitOne()) {
-
-                    var form = Application.OpenForms
-                        .OfType<MainForm>()
-                        .FirstOrDefault();
-
-                    if (form is { IsHandleCreated: true }) {
+                    var form = Application.OpenForms.OfType<MainForm>().FirstOrDefault();
+                    if (form is { IsHandleCreated: true })
                         form.RestoreFromTray();
-                    }
-
                 }
             });
 
-            if (!IsAdministrator()) {
-                try {
-                    ProcessStartInfo processInfo = new ProcessStartInfo
-                    {
-                        FileName = Application.ExecutablePath,
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    };
-                    Process.Start(processInfo);
-                }
-                catch {
-                    // ignored
-                }
-
-                return;
-            }
-
-            var services = new ServiceCollection();
-            services.AddTransient<MainForm>();
-            services.AddTransient<SettingsForm>();
-            services.AddTransient<SetupForm>();
-            services.AddSingleton<ConfigService>();
-            services.AddSingleton<ProcessService>();
-            services.AddSingleton<IpcService>();
-
-            ServiceProvider = services.BuildServiceProvider();
-
             ApplicationConfiguration.Initialize();
-            Application.Run(ServiceProvider.GetRequiredService<MainForm>());
+
+            var configService = new ConfigService();
+            using var ipcService = new IpcService(configService);
+            using var processService = new ProcessService(configService, ipcService);
+            Application.Run(new MainForm(configService, processService));
         }
 
-        static bool IsAdministrator()
+        private static bool IsAdministrator()
         {
-            using WindowsIdentity identity = WindowsIdentity.GetCurrent();
-            WindowsPrincipal principal = new WindowsPrincipal(identity);
-            return principal.IsInRole(WindowsBuiltInRole.Administrator);
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
-
     }
 }
