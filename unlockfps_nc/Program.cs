@@ -12,7 +12,7 @@ namespace unlockfps_nc
         private const string EventName = "B2ABB8F2-E6B2-4E31-8A11-15F969ADF755";
 
         /// <summary>Compared with the version check endpoint; shown as major.minor.build in the about box.</summary>
-        public const int Version = 3500;
+        public const int Version = 3600;
 
         [STAThread]
         private static void Main()
