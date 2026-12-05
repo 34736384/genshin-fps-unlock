@@ -14,6 +14,9 @@
     <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
     <Configurations>Debug;Release;ReleaseMin</Configurations>
     <DebugType>full</DebugType>
+    <!-- English is in the designer files and Resources/Strings.resx; translations build into satellite assemblies (zh-Hans/, ja/, ...) -->
+    <NeutralLanguage>en</NeutralLanguage>
+    <SatelliteResourceLanguages>es;ja;ko;ru;zh-Hans;zh-Hant</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <!-- ReleaseMin: release build without third-party DLL injection (the SDK defines RELEASEMIN for this configuration) -->

@@ -2,6 +2,7 @@
 using unlockfps_nc.Model;
 using unlockfps_nc.Resources;
 using unlockfps_nc.Service;
+using unlockfps_nc.Utility;
 
 namespace unlockfps_nc
 {
@@ -13,6 +14,7 @@ namespace unlockfps_nc
         public SettingsForm(ConfigService configService)
         {
             InitializeComponent();
+            Localizer.Apply(this);
             _configService = configService;
             _config = configService.Config;
 

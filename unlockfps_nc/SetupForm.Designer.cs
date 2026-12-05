@@ -71,7 +71,7 @@
             LabelHint.Name = "LabelHint";
             LabelHint.Size = new Size(359, 45);
             LabelHint.TabIndex = 3;
-            LabelHint.Text = "If your game is not listed above, you can either:\r\n1. Open the game now and the unlocker will try to find it's location\r\n2. Use the browse button below";
+            LabelHint.Text = "If your game is not listed above, you can either:\r\n1. Open the game now and the unlocker will try to find its location\r\n2. Use the browse button below";
             // 
             // BtnBrowse
             // 

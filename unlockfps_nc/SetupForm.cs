@@ -16,6 +16,7 @@ namespace unlockfps_nc
         public SetupForm(ConfigService configService)
         {
             InitializeComponent();
+            Localizer.Apply(this);
             _configService = configService;
             _config = configService.Config;
         }

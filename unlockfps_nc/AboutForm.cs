@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using unlockfps_nc.Utility;
 
 namespace unlockfps_nc
 {
@@ -10,6 +11,7 @@ namespace unlockfps_nc
         public AboutForm()
         {
             InitializeComponent();
+            Localizer.Apply(this);
         }
 
         private void AboutForm_Load(object sender, EventArgs e)
@@ -22,8 +24,15 @@ namespace unlockfps_nc
         // only the url is clickable, wherever it ends up in the (translated) text
         private static void SetLinkArea(LinkLabel label, string url)
         {
-            var index = label.Text.IndexOf(url, StringComparison.Ordinal);
-            label.LinkArea = index >= 0 ? new LinkArea(index, url.Length) : new LinkArea(0, label.Text.Length);
+            var text = label.Text;
+            var index = text.IndexOf(url, StringComparison.Ordinal);
+            if (index < 0) {
+                label.LinkArea = new LinkArea(0, text.Length);
+                return;
+            }
+
+            // with compatible text rendering the link area does not count the CR of line breaks
+            label.LinkArea = new LinkArea(index - text.AsSpan(0, index).Count('\r'), url.Length);
         }
 
         private void LinkLabelSource_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e) => OpenLink(RepoUrl);

@@ -99,6 +99,7 @@
             // 
             // InputFPS
             // 
+            InputFPS.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             InputFPS.Location = new Point(47, 31);
             InputFPS.Maximum = new decimal(new int[] { 1000, 0, 0, 0 });
             InputFPS.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
@@ -109,11 +110,13 @@
             // 
             // SliderFPS
             // 
+            SliderFPS.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            SliderFPS.AutoSize = false;
             SliderFPS.Location = new Point(12, 60);
             SliderFPS.Maximum = 1000;
             SliderFPS.Minimum = 1;
             SliderFPS.Name = "SliderFPS";
-            SliderFPS.Size = new Size(260, 45);
+            SliderFPS.Size = new Size(260, 26);
             SliderFPS.TabIndex = 3;
             SliderFPS.TickStyle = TickStyle.None;
             SliderFPS.Value = 120;
@@ -131,6 +134,7 @@
             // 
             // BtnStartGame
             // 
+            BtnStartGame.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             BtnStartGame.Location = new Point(197, 86);
             BtnStartGame.Name = "BtnStartGame";
             BtnStartGame.Size = new Size(75, 23);

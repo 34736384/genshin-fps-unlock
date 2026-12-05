@@ -55,7 +55,7 @@
             BtnRemoveDll = new Button();
             BtnAddDll = new Button();
             ListBoxDlls = new ListBox();
-            label1 = new Label();
+            LabelDllOrder = new Label();
             ToolTipSettings = new ToolTip(components);
             DllAddDialog = new OpenFileDialog();
             CBHdr = new CheckBox();
@@ -303,7 +303,7 @@
             TabDlls.Controls.Add(BtnRemoveDll);
             TabDlls.Controls.Add(BtnAddDll);
             TabDlls.Controls.Add(ListBoxDlls);
-            TabDlls.Controls.Add(label1);
+            TabDlls.Controls.Add(LabelDllOrder);
             TabDlls.Location = new Point(4, 24);
             TabDlls.Name = "TabDlls";
             TabDlls.Padding = new Padding(3);
@@ -354,14 +354,14 @@
             ListBoxDlls.Format += ListBoxDlls_Format;
             ListBoxDlls.MouseMove += ListBoxDlls_MouseMove;
             // 
-            // label1
+            // LabelDllOrder
             // 
-            label1.AutoSize = true;
-            label1.Location = new Point(6, 3);
-            label1.Name = "label1";
-            label1.Size = new Size(232, 15);
-            label1.TabIndex = 0;
-            label1.Text = "DLLs will be injected in the order of this list";
+            LabelDllOrder.AutoSize = true;
+            LabelDllOrder.Location = new Point(6, 3);
+            LabelDllOrder.Name = "LabelDllOrder";
+            LabelDllOrder.Size = new Size(232, 15);
+            LabelDllOrder.TabIndex = 0;
+            LabelDllOrder.Text = "DLLs will be injected in the order of this list";
             // 
             // ToolTipSettings
             // 
@@ -438,7 +438,7 @@
         private Label LabelMonitor;
         private ComboBox ComboFullscreenMode;
         private Label LabelWindowMode;
-        private Label label1;
+        private Label LabelDllOrder;
         private ListBox ListBoxDlls;
         private Button BtnRemoveDll;
         private Button BtnAddDll;
