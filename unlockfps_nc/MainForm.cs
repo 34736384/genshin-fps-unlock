@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Http.Json;
 using unlockfps_nc.Model;
 using unlockfps_nc.Resources;
@@ -14,17 +14,19 @@ namespace unlockfps_nc
         private readonly ConfigService _configService;
         private readonly Config _config;
         private readonly ProcessService _processService;
+        private readonly HdrService _hdrService;
 
         private Point _windowLocation;
         private Size _windowSize;
         private bool _notifyOnce;
 
-        public MainForm(ConfigService configService, ProcessService processService)
+        public MainForm(ConfigService configService, ProcessService processService, HdrService hdrService)
         {
             InitializeComponent();
             _configService = configService;
             _config = configService.Config;
             _processService = processService;
+            _hdrService = hdrService;
             _processService.AutoCloseRequested += () => BeginInvoke(Application.Exit);
 
             SetupBindings();
@@ -79,6 +81,7 @@ namespace unlockfps_nc
         {
             using var settingsForm = new SettingsForm(_configService);
             settingsForm.ShowDialog(this);
+            _hdrService.Refresh();
         }
 
         private void SetupMenuItem_Click(object sender, EventArgs e) => ShowSetupForm();
@@ -87,6 +90,7 @@ namespace unlockfps_nc
         {
             using var setupForm = new SetupForm(_configService);
             setupForm.ShowDialog(this);
+            _hdrService.Refresh();
         }
 
         private void AboutMenuItem_Click(object sender, EventArgs e)

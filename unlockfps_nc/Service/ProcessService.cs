@@ -1,7 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using Microsoft.Win32;
 using unlockfps_nc.Model;
 using unlockfps_nc.Resources;
 using unlockfps_nc.Utility;
@@ -24,6 +23,7 @@ namespace unlockfps_nc.Service
         private readonly CancellationTokenSource _cts = new();
         private readonly Config _config;
         private readonly IpcService _ipcService;
+        private readonly HdrService _hdrService;
 
         private IntPtr _gameHandle = IntPtr.Zero;
         private int _gamePid;
@@ -31,10 +31,11 @@ namespace unlockfps_nc.Service
         /// <summary>Raised on a background thread when the game started by the unlocker exits and AutoClose is on.</summary>
         public event Action? AutoCloseRequested;
 
-        public ProcessService(ConfigService configService, IpcService ipcService)
+        public ProcessService(ConfigService configService, IpcService ipcService, HdrService hdrService)
         {
             _config = configService.Config;
             _ipcService = ipcService;
+            _hdrService = hdrService;
 
             _ = Task.Run(UnlockerPoll, _cts.Token);
         }
@@ -56,15 +57,7 @@ namespace unlockfps_nc.Service
                 _gameHandle = IntPtr.Zero;
             }
 
-            if (_config.UseHDR) {
-                try {
-                    using var key = Registry.CurrentUser.CreateSubKey(GameInfo.GetPlayerPrefsKey(_config.GamePath));
-                    key.SetValue("WINDOWS_HDR_ON_h3132281285", 1, RegistryValueKind.DWord);
-                }
-                catch (Exception e) {
-                    ShowError($"Failed to enable HDR: {e.Message}");
-                }
-            }
+            _hdrService.Apply();
 
             var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
             var creationFlags = _config.SuspendLoad ? Native.CREATE_SUSPENDED : 0u;

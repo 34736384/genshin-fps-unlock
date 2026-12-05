@@ -383,6 +383,7 @@
             CBHdr.Size = new Size(88, 19);
             CBHdr.TabIndex = 6;
             CBHdr.Text = "Enable HDR";
+            ToolTipSettings.SetToolTip(CBHdr, "Keeps HDR turned on in the game\r\nThe game turns it off when it runs, the unlocker turns it back on while it is running");
             CBHdr.UseVisualStyleBackColor = true;
             // 
             // SettingsForm

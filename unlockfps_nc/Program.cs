@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Security.Principal;
 using unlockfps_nc.Model;
 using unlockfps_nc.Resources;
@@ -66,8 +66,9 @@ namespace unlockfps_nc
 
             var configService = new ConfigService();
             using var ipcService = new IpcService(configService);
-            using var processService = new ProcessService(configService, ipcService);
-            Application.Run(new MainForm(configService, processService));
+            using var hdrService = new HdrService(configService);
+            using var processService = new ProcessService(configService, ipcService, hdrService);
+            Application.Run(new MainForm(configService, processService, hdrService));
         }
 
         private static bool IsAdministrator()
