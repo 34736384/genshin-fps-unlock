@@ -177,7 +177,7 @@ void HookProc(void* rcx)
 	ZydisRegister thisReg = ZYDIS_REGISTER_RCX;
 	for (uint8_t* rip = ChangeMobileUI; processed < 0x200; rip += instruction.length, processed += instruction.length)
 	{
-		if (uint16_t code = *reinterpret_cast<uint16_t*>(rip); code == 0x90CC || code == 0xCCCC)
+		if (*rip == 0xCC || *reinterpret_cast<uint16_t*>(rip) == 0x90CC)
 			break;
 
 		auto status = ZydisDecoderDecodeInstruction(&decoder, &context, rip, ZYDIS_MAX_INSTRUCTION_LENGTH, &instruction);
@@ -207,14 +207,14 @@ void HookProc(void* rcx)
 		
 	}
 
-	if (offset > 0)
+	std::vector<uint8_t> buffer(0x1000, 0);
+	if (offset > 0 && static_cast<size_t>(offset) + sizeof(uint8_t*) <= buffer.size())
 	{
-		std::vector<uint8_t> buffer(0x1000, 0);
 		*reinterpret_cast<uint8_t**>(buffer.data() + offset) = buffer.data();
-
-		using ChangeMobileUIFn = void(__fastcall*)(uint8_t*);
-		reinterpret_cast<ChangeMobileUIFn>(ChangeMobileUI)(buffer.data());
 	}
+
+	using ChangeMobileUIFn = void(__fastcall*)(uint8_t*);
+	reinterpret_cast<ChangeMobileUIFn>(ChangeMobileUI)(buffer.data());
 
 	UninstallHook();
 	reinterpret_cast<decltype(&HookProc)>(HookHandle)(rcx);
@@ -244,7 +244,7 @@ bool InstallHook()
 		return false;
 	}
 
-	auto results = Utils::PatternScanAll(il2cppSection, "56 48 83 EC ? 48 89 CE 80 3D ? ? ? ? ? 75 ? E8 ? ? ? ? 3B 46 ? 7E");
+	auto results = Utils::PatternScanAll(il2cppSection, "56 48 83 EC ? 48 89 CE 80 3D ? ? ? ? ? ? ? E8 ? ? ? ? 3B 46 ? 7E");
 	if (results.empty()) {
 		Utils::ShowError(L"outdated pattern");
 		return false;
@@ -252,14 +252,14 @@ bool InstallHook()
 
 	uint8_t* target = HookTarget = results.front();
 
-	results = Utils::PatternScanAll(il2cppSection, "E8 ? ? ? ? 48 8B 05 ? ? ? ? 48 8B 90 ? ? ? ? 48 85 D2 0F 84 ? ? ? ? 80 3D ? ? ? ? ? 0F 85 ? ? ? ? C6 42 ? ? 48 8B 90");
+	results = Utils::PatternScanAll(il2cppSection, "56 57 48 83 EC 28 48 89 CE 48 8B 05 ? ? ? ? 80 3D ? ? ? ? ? 0F 84 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9 0F 84 ? ? ? ? 48 8B 15 ? ? ? ? E8 ? ? ? ? 48 89 C7 48 8B 05 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9 0F 84 ? ? ? ? 31 D2 41 B0 01 E8 ? ? ? ? 48 8B 05 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9 0F 84 ? ? ? ? 31 D2 45 31 C0 E8");
 	if (results.empty())
 	{
 		Utils::ShowError(L"outdated pattern");
 		return false;
 	}
 
-	ChangeMobileUI = results.front() + *reinterpret_cast<int32_t*>(results.front() + 1) + 5;
+	ChangeMobileUI = results.front();
 
 	HookHandle = Utils::AllocatePage(target, 0x1000, PAGE_EXECUTE_READWRITE);
 	if (!HookHandle)
