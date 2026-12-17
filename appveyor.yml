@@ -4,13 +4,13 @@ branches:
   - netcore
 skip_tags: true
 skip_branch_with_pr: true
-image: Visual Studio 2022
+image: Visual Studio 2026
 clone_folder: C:\projects\genshin-fps-unlock
 install:
 - ps: dotnet restore
 build_script:
 - ps: >-
-    msbuild UnlockerStub\UnlockerStub.vcxproj /p:Configuration=Release /p:Platform=x64
+    msbuild UnlockerStub\UnlockerStub.vcxproj /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145
 
     Copy-Item -Path "C:\projects\genshin-fps-unlock\UnlockerStub\unlockfps_nc\Resources\UnlockerStub.dll" -Destination "C:\projects\genshin-fps-unlock\unlockfps_nc\Resources\UnlockerStub.dll" -Force
 
