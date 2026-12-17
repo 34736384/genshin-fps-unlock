@@ -6,8 +6,13 @@ skip_tags: true
 skip_branch_with_pr: true
 image: Visual Studio 2026
 clone_folder: C:\projects\genshin-fps-unlock
+environment:
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: false
 install:
-- ps: dotnet restore
+- cmd: dotnet restore unlockfps_nc\unlockfps_nc.csproj
 build_script:
 - ps: >-
     msbuild UnlockerStub\UnlockerStub.vcxproj /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145
