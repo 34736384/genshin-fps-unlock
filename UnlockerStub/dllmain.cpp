@@ -1,4 +1,4 @@
-// ReSharper disable CppClangTidyMiscUseInternalLinkage
+﻿// ReSharper disable CppClangTidyMiscUseInternalLinkage
 #include <Windows.h>
 #include <DbgHelp.h>
 #include <ranges>
@@ -164,61 +164,37 @@ bool UninstallHook()
 
 void HookProc(void* rcx)
 {
-	ZydisDecoder decoder{};
-	ZydisDecoderInit(&decoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64);
+	std::vector<uint8_t> zero(0x1000, 0);
+	std::vector<uint8_t*> self(0x1000 / sizeof(uint8_t*), zero.data());
+	self[0] = nullptr;
 
-	ZydisDecodedInstruction instruction{};
-	ZydisDecoderContext context{};
-	ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT_VISIBLE]{};
-
-	uint32_t offset = 0;
-	int32_t processed = 0;
-
-	ZydisRegister thisReg = ZYDIS_REGISTER_RCX;
-	for (uint8_t* rip = ChangeMobileUI; processed < 0x200; rip += instruction.length, processed += instruction.length)
-	{
-		if (uint16_t code = *reinterpret_cast<uint16_t*>(rip); code == 0x90CC || code == 0xCCCC)
-			break;
-
-		auto status = ZydisDecoderDecodeInstruction(&decoder, &context, rip, ZYDIS_MAX_INSTRUCTION_LENGTH, &instruction);
-		if (!ZYAN_SUCCESS(status)) {
-			instruction.length = 1;
-			continue;
-		}
-
-		status = ZydisDecoderDecodeOperands(&decoder, &context, &instruction, operands, instruction.operand_count_visible);
-		if (!ZYAN_SUCCESS(status)) {
-			continue;
-		}
-
-		if (instruction.operand_count != 2) {
-			continue;
-		}
-
-		if (operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-			operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-			operands[1].reg.value == thisReg) {
-			thisReg = operands[0].reg.value;
-		}
-		else if (operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY && operands[1].mem.base == thisReg && operands[1].mem.disp.has_displacement) {
-			offset = static_cast<int32_t>(operands[1].mem.disp.value);
-			break;
-		}
-		
-	}
-
-	if (offset > 0)
-	{
-		std::vector<uint8_t> buffer(0x1000, 0);
-		*reinterpret_cast<uint8_t**>(buffer.data() + offset) = buffer.data();
-
-		using ChangeMobileUIFn = void(__fastcall*)(uint8_t*);
-		reinterpret_cast<ChangeMobileUIFn>(ChangeMobileUI)(buffer.data());
-	}
+	using ChangeMobileUIFn = void(__fastcall*)(uint8_t*);
+	reinterpret_cast<ChangeMobileUIFn>(ChangeMobileUI)(reinterpret_cast<uint8_t*>(self.data()));
 
 	UninstallHook();
 	reinterpret_cast<decltype(&HookProc)>(HookHandle)(rcx);
 	VirtualFree(HookHandle, 0, MEM_RELEASE);
+}
+
+uint8_t* FindFunctionStart(uint8_t* addr)
+{
+	DWORD64 imageBase = 0;
+	auto entry = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(addr), &imageBase, nullptr);
+	if (!entry)
+		return nullptr;
+
+	for (int depth = 0; depth < 32; depth++)
+	{
+		const auto unwindInfo = reinterpret_cast<const uint8_t*>(imageBase + entry->UnwindData);
+		const uint8_t flags = unwindInfo[0] >> 3;
+		if (!(flags & UNW_FLAG_CHAININFO))
+			return reinterpret_cast<uint8_t*>(imageBase + entry->BeginAddress);
+
+		const uint8_t countOfCodes = unwindInfo[2];
+		entry = reinterpret_cast<PRUNTIME_FUNCTION>(const_cast<uint8_t*>(unwindInfo) + 4 + ((countOfCodes + 1) & ~1) * sizeof(uint16_t));
+	}
+
+	return nullptr;
 }
 
 bool InstallHook()
@@ -244,7 +220,7 @@ bool InstallHook()
 		return false;
 	}
 
-	auto results = Utils::PatternScanAll(il2cppSection, "56 48 83 EC ? 48 89 CE 80 3D ? ? ? ? ? 75 ? E8 ? ? ? ? 3B 46 ? 7E");
+	auto results = Utils::PatternScanAll(il2cppSection, "56 48 83 EC ? 48 89 CE 80 3D ? ? ? ? ? ? ? E8 ? ? ? ? 3B 46 ? 7E");
 	if (results.empty()) {
 		Utils::ShowError(L"outdated pattern");
 		return false;
@@ -252,14 +228,32 @@ bool InstallHook()
 
 	uint8_t* target = HookTarget = results.front();
 
-	results = Utils::PatternScanAll(il2cppSection, "E8 ? ? ? ? 48 8B 05 ? ? ? ? 48 8B 90 ? ? ? ? 48 85 D2 0F 84 ? ? ? ? 80 3D ? ? ? ? ? 0F 85 ? ? ? ? C6 42 ? ? 48 8B 90");
+	results = Utils::PatternScanAll(il2cppSection, "48 8B 8E ? ? ? ? 48 85 C9 74 ? E8 ? ? ? ? 48 8B 05 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9 74 ? E8 ? ? ? ? 48 85 C0 74 ? C6 80 ? ? ? ? 00 48 89 F1 48 83 C4 28 5F 5E E9");
 	if (results.empty())
 	{
 		Utils::ShowError(L"outdated pattern");
 		return false;
 	}
 
-	ChangeMobileUI = results.front() + *reinterpret_cast<int32_t*>(results.front() + 1) + 5;
+	ChangeMobileUI = FindFunctionStart(results.front());
+	if (!ChangeMobileUI)
+	{
+		constexpr uint8_t prologue[] = { 0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCE };
+		for (uint8_t* p = results.front(); p > results.front() - 0x200 && p > il2cppSection.data(); --p)
+		{
+			if (std::memcmp(p, prologue, sizeof(prologue)) == 0)
+			{
+				ChangeMobileUI = p;
+				break;
+			}
+		}
+	}
+
+	if (!ChangeMobileUI)
+	{
+		Utils::ShowError(L"outdated pattern");
+		return false;
+	}
 
 	HookHandle = Utils::AllocatePage(target, 0x1000, PAGE_EXECUTE_READWRITE);
 	if (!HookHandle)

@@ -42,13 +42,10 @@ namespace unlockfps_nc
         private static void OpenLink(string url)
             => Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
 
-        /// <summary>3500 -> 3.5.0, 3510 -> 3.5.10, 3501 -> 3.5.01 (digits: major, minor, build)</summary>
         private static string GetVersionText(int versionNumber)
         {
             var version = versionNumber.ToString();
-            var build = version[2..];
-            if (build.Length <= 1 || build.EndsWith('0'))
-                build = int.Parse(build).ToString();
+            var build = int.Parse(version[2..]);
 
             return $"{version[0]}.{version[1]}.{build}";
         }
