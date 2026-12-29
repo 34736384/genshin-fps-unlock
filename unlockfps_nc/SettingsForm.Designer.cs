@@ -59,6 +59,7 @@
             ToolTipSettings = new ToolTip(components);
             DllAddDialog = new OpenFileDialog();
             CBHdr = new CheckBox();
+            CBEnableBackgroundGamepadInput = new CheckBox();
             TabCtrlSettings.SuspendLayout();
             TabGeneral.SuspendLayout();
             TabLaunchOptions.SuspendLayout();
@@ -92,6 +93,7 @@
             // TabGeneral
             // 
             TabGeneral.Controls.Add(CBHdr);
+            TabGeneral.Controls.Add(CBEnableBackgroundGamepadInput);
             TabGeneral.Controls.Add(ComboPriority);
             TabGeneral.Controls.Add(LabelPriority);
             TabGeneral.Controls.Add(CBPowerSave);
@@ -109,7 +111,7 @@
             // 
             ComboPriority.FormattingEnabled = true;
             ComboPriority.Items.AddRange(new object[] { "Realtime", "High", "Above Normal", "Normal", "Below Normal", "Low" });
-            ComboPriority.Location = new Point(125, 102);
+            ComboPriority.Location = new Point(125, 128);
             ComboPriority.Name = "ComboPriority";
             ComboPriority.Size = new Size(121, 23);
             ComboPriority.TabIndex = 5;
@@ -118,7 +120,7 @@
             // LabelPriority
             // 
             LabelPriority.AutoSize = true;
-            LabelPriority.Location = new Point(3, 105);
+            LabelPriority.Location = new Point(3, 131);
             LabelPriority.Name = "LabelPriority";
             LabelPriority.Size = new Size(122, 15);
             LabelPriority.TabIndex = 4;
@@ -132,7 +134,7 @@
             CBPowerSave.Size = new Size(97, 19);
             CBPowerSave.TabIndex = 3;
             CBPowerSave.Text = "Power Saving";
-            ToolTipSettings.SetToolTip(CBPowerSave, "Sets fps to 10 upon losing focus (e.g. tabbing out of game)");
+            ToolTipSettings.SetToolTip(CBPowerSave, "Sets fps to 10 upon losing focus (e.g. tabbing out of game)\r\nNote: conflicts with \"Enable Background Gamepad Input\" - the background game is still limited to 10 fps");
             CBPowerSave.UseVisualStyleBackColor = true;
             // 
             // CBAutoClose
@@ -386,6 +388,17 @@
             ToolTipSettings.SetToolTip(CBHdr, "Keeps HDR turned on in the game\r\nThe game turns it off when it runs, the unlocker turns it back on while it is running");
             CBHdr.UseVisualStyleBackColor = true;
             // 
+            // CBEnableBackgroundGamepadInput
+            // 
+            CBEnableBackgroundGamepadInput.AutoSize = true;
+            CBEnableBackgroundGamepadInput.Location = new Point(6, 106);
+            CBEnableBackgroundGamepadInput.Name = "CBEnableBackgroundGamepadInput";
+            CBEnableBackgroundGamepadInput.Size = new Size(158, 19);
+            CBEnableBackgroundGamepadInput.TabIndex = 7;
+            CBEnableBackgroundGamepadInput.Text = "Enable Background Gamepad Input";
+            ToolTipSettings.SetToolTip(CBEnableBackgroundGamepadInput, "Keeps the game reading gamepad input while its window is in the background\r\nRequires disabling \"Auto Switch Control Device in Main Menu\" and setting Control Type to Controller in the game, otherwise mouse movement makes the game switch to keyboard/mouse mode and hide the cursor");
+            CBEnableBackgroundGamepadInput.UseVisualStyleBackColor = true;
+            // 
             // SettingsForm
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
@@ -447,5 +460,6 @@
         private CheckBox CBUseMobileUI;
         private OpenFileDialog DllAddDialog;
         private CheckBox CBHdr;
+        private CheckBox CBEnableBackgroundGamepadInput;
     }
 }

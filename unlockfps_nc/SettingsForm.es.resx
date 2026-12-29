@@ -148,7 +148,8 @@
     <value>Ahorro de energía</value>
   </data>
   <data name="CBPowerSave.ToolTip" xml:space="preserve">
-    <value>Fija los FPS en 10 al perder el foco (p. ej. al salir del juego con Alt+Tab)</value>
+    <value>Fija los FPS en 10 al perder el foco (p. ej. al salir del juego con Alt+Tab)
+Nota: entra en conflicto con «Activar entrada de mando en segundo plano»: el juego en segundo plano seguirá limitado a 10 FPS</value>
   </data>
   <data name="LabelPriority.Text" xml:space="preserve">
     <value>Prioridad del juego</value>
@@ -224,5 +225,12 @@ El juego lo desactiva al ejecutarse; el desbloqueador lo vuelve a activar mientr
     <value>Inicia el juego suspendido para que las DLL se carguen antes de que el juego se ejecute
 Puede que no funcione siempre
 Desmárcalo si el juego se cierra inesperadamente</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.Text" xml:space="preserve">
+    <value>Activar entrada de mando en segundo plano</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.ToolTip" xml:space="preserve">
+    <value>Mantiene la lectura de entrada del mando cuando su ventana está en segundo plano
+Requiere desactivar «Auto Switch Control Device in Main Menu» y ajustar el tipo de control a Mando en el juego; de lo contrario, mover el ratón hará que el juego cambie al modo teclado/ratón y oculte el cursor</value>
   </data>
 </root>

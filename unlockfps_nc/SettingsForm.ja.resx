@@ -148,7 +148,8 @@
     <value>省電力モード</value>
   </data>
   <data name="CBPowerSave.ToolTip" xml:space="preserve">
-    <value>フォーカスを失ったとき (ゲームから切り替えたときなど) に FPS を 10 にします</value>
+    <value>フォーカスを失ったとき (ゲームから切り替えたときなど) に FPS を 10 にします
+注意：「バックグラウンドでゲームパッド入力を有効にする」と併用すると、バックグラウンドのゲームは 10 FPS のまま制限されます</value>
   </data>
   <data name="LabelPriority.Text" xml:space="preserve">
     <value>ゲームの優先度</value>
@@ -224,5 +225,12 @@
     <value>ゲームをサスペンド状態で起動し、ゲームの実行前に DLL を読み込みます
 常に動作するとは限りません
 ゲームがクラッシュする場合はチェックを外してください</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.Text" xml:space="preserve">
+    <value>バックグラウンドでゲームパッド入力を有効にする</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.ToolTip" xml:space="preserve">
+    <value>ゲームウィンドウがバックグラウンドにある間もゲームパッド入力の読み取りを続けます
+ゲーム内で「メインメニューの操作デバイス自動切り替え」をオフにし、操作デバイスを「ゲームパッド」に設定してください。設定しないと、マウスを動かしただけでキーボード/マウスモードに自動で切り替わり、マウスカーソルが非表示になります</value>
   </data>
 </root>

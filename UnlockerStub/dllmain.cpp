@@ -16,6 +16,10 @@ namespace
 	int32_t* pFramerate = nullptr;
 	HWND GameWindow = nullptr;
 
+	// Set while we have posted fake-focus messages to the game window and the
+	// game has not really returned to the foreground yet.
+	bool FocusFaked = false;
+
 	uint8_t* HookHandle = nullptr;
 	uint8_t* HookTarget = nullptr;
 	uint64_t OriginalBytes = 0;
@@ -34,6 +38,7 @@ namespace
 		int32_t Framerate;
 		bool PowerSave;
 		bool UseMobileUI;
+		bool EnableBackgroundGamepadInput;
 	};
 
 }
@@ -365,10 +370,40 @@ DWORD __stdcall ThreadProc(LPVOID lpParameter)
 		if (!GameWindow)
 			GameWindow = GetGameWindow();
 
+		const bool gameInForeground = GameWindow && GetForegroundWindow() == GameWindow;
+
 		if (GameWindow && ipcData->PowerSave)
 		{
-			if (GetForegroundWindow() != GameWindow)
+			if (!gameInForeground)
 				targetFramerate = 10;
+		}
+
+		if (GameWindow)
+		{
+			if (ipcData->EnableBackgroundGamepadInput && !gameInForeground)
+			{
+				if (!FocusFaked)
+				{
+					// Posts the same messages the game would get if it were brought to
+					// the foreground; the real foreground window does not change.
+					PostMessageW(GameWindow, WM_ACTIVATEAPP, TRUE, 0);
+					PostMessageW(GameWindow, WM_ACTIVATE, WA_ACTIVE, 0);
+					PostMessageW(GameWindow, WM_SETFOCUS, 0, 0);
+					FocusFaked = true;
+				}
+			}
+			else if (FocusFaked)
+			{
+				// Back in the foreground for real, or the option was turned off while
+				// still in the background: undo the fake focus.
+				if (!gameInForeground)
+				{
+					PostMessageW(GameWindow, WM_KILLFOCUS, 0, 0);
+					PostMessageW(GameWindow, WM_ACTIVATE, WA_INACTIVE, 0);
+					PostMessageW(GameWindow, WM_ACTIVATEAPP, FALSE, 0);
+				}
+				FocusFaked = false;
+			}
 		}
 
 		targetFramerate = std::clamp(targetFramerate, 10, 1000);

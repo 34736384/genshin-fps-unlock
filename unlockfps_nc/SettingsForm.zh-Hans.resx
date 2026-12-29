@@ -148,7 +148,8 @@
     <value>省电模式</value>
   </data>
   <data name="CBPowerSave.ToolTip" xml:space="preserve">
-    <value>游戏失去焦点时（例如切出游戏）将帧率设为 10</value>
+    <value>游戏失去焦点时（例如切出游戏）将帧率设为 10
+注意：与“启用后台手柄输入”同时开启时，后台游戏仍会被限制在 10 帧</value>
   </data>
   <data name="LabelPriority.Text" xml:space="preserve">
     <value>游戏进程优先级</value>
@@ -224,5 +225,12 @@
     <value>以挂起状态启动游戏，使 DLL 在游戏运行前加载
 可能并非总是有效
 如果游戏崩溃，请取消勾选此项</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.Text" xml:space="preserve">
+    <value>启用后台手柄输入</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.ToolTip" xml:space="preserve">
+    <value>游戏窗口在后台时仍继续读取手柄输入
+需在游戏内关闭“主界面控制设备自动切换”并将控制设备设为“手柄”，否则鼠标移动会让原神自动切换到键鼠模式并隐藏鼠标指针</value>
   </data>
 </root>
