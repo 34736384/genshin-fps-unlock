@@ -148,7 +148,8 @@
     <value>절전 모드</value>
   </data>
   <data name="CBPowerSave.ToolTip" xml:space="preserve">
-    <value>포커스를 잃으면 (예: 게임에서 다른 창으로 전환) FPS를 10으로 설정합니다</value>
+    <value>포커스를 잃으면 (예: 게임에서 다른 창으로 전환) FPS를 10으로 설정합니다
+참고: '백그라운드 게임패드 입력 사용'과 함께 켜면 백그라운드 게임은 계속 10 FPS로 제한됩니다</value>
   </data>
   <data name="LabelPriority.Text" xml:space="preserve">
     <value>프로세스 우선순위</value>
@@ -224,5 +225,12 @@
     <value>게임을 일시 중단 상태로 시작하여 게임 실행 전에 DLL을 로드합니다
 항상 작동하지는 않을 수 있습니다
 게임이 충돌하면 이 항목을 해제하세요</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.Text" xml:space="preserve">
+    <value>백그라운드 게임패드 입력 사용</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.ToolTip" xml:space="preserve">
+    <value>게임 창이 백그라운드에 있어도 게임패드 입력을 계속 읽습니다
+게임에서 '메인 화면 조작 기기 자동 전환'을 끄고 조작 기기를 '게임패드'로 설정해야 합니다. 그렇지 않으면 마우스를 움직일 때 게임이 키보드/마우스 모드로 자동 전환하고 마우스 커서를 숨깁니다</value>
   </data>
 </root>

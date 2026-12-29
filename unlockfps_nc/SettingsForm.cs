@@ -31,6 +31,7 @@ namespace unlockfps_nc
             CBStartMinimized.DataBindings.Add(nameof(CheckBox.Checked), _config, nameof(Config.StartMinimized), true, DataSourceUpdateMode.OnPropertyChanged);
             CBAutoClose.DataBindings.Add(nameof(CheckBox.Checked), _config, nameof(Config.AutoClose), true, DataSourceUpdateMode.OnPropertyChanged);
             CBPowerSave.DataBindings.Add(nameof(CheckBox.Checked), _config, nameof(Config.UsePowerSave), true, DataSourceUpdateMode.OnPropertyChanged);
+            CBEnableBackgroundGamepadInput.DataBindings.Add(nameof(CheckBox.Checked), _config, nameof(Config.EnableBackgroundGamepadInput), true, DataSourceUpdateMode.OnPropertyChanged);
             CBHdr.DataBindings.Add(nameof(CheckBox.Checked), _config, nameof(Config.UseHDR), true, DataSourceUpdateMode.OnPropertyChanged);
             ComboPriority.DataBindings.Add(nameof(ComboBox.SelectedIndex), _config, nameof(Config.Priority), true, DataSourceUpdateMode.OnPropertyChanged);
 

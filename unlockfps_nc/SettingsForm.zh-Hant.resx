@@ -148,7 +148,8 @@
     <value>省電模式</value>
   </data>
   <data name="CBPowerSave.ToolTip" xml:space="preserve">
-    <value>遊戲失去焦點時（例如切出遊戲）將幀率設為 10</value>
+    <value>遊戲失去焦點時（例如切出遊戲）將幀率設為 10
+注意：與「啟用後台手把輸入」同時開啟時，背景遊戲仍會被限制在 10 幀</value>
   </data>
   <data name="LabelPriority.Text" xml:space="preserve">
     <value>遊戲優先順序</value>
@@ -224,5 +225,12 @@
     <value>以暫停狀態啟動遊戲，讓 DLL 在遊戲執行前載入
 不一定每次都有效
 若遊戲當機，請取消勾選此項</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.Text" xml:space="preserve">
+    <value>啟用後台手把輸入</value>
+  </data>
+  <data name="CBEnableBackgroundGamepadInput.ToolTip" xml:space="preserve">
+    <value>遊戲視窗在背景時仍繼續讀取手把輸入
+需在遊戲內關閉「主介面控制裝置自動切換」並將控制裝置設為「手把」，否則滑鼠移動會讓原神自動切換到鍵鼠模式並隱藏滑鼠游標</value>
   </data>
 </root>

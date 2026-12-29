@@ -29,6 +29,7 @@ namespace unlockfps_nc.Service
         private const long FramerateOffset = 4;   // int32
         private const long PowerSaveOffset = 8;   // bool
         private const long UseMobileUIOffset = 9; // bool
+        private const long EnableBackgroundGamepadInputOffset = 10; // bool
 
         private readonly object _lock = new();
         private MemoryMappedFile? _sharedMemory;
@@ -72,6 +73,7 @@ namespace unlockfps_nc.Service
                 _accessor.Write(FramerateOffset, config.FPSTarget);
                 _accessor.Write(PowerSaveOffset, config.UsePowerSave);
                 _accessor.Write(UseMobileUIOffset, config.UseMobileUI);
+                _accessor.Write(EnableBackgroundGamepadInputOffset, config.EnableBackgroundGamepadInput);
             }
         }
 
