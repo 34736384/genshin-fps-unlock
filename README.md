@@ -10,13 +10,13 @@
  - You can download the compiled binary over at '[Release](https://github.com/34736384/genshin-fps-unlock/releases)' if you don't want to compile it yourself
  - Free code signing provided by [SignPath.io](https://signpath.io/)
  ## Compiling
- - Use Visual Studio 2022 Community Edition to compile
+ - Use Visual Studio 2026 Community Edition with the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) (or newer) and the Desktop development with C++ workload (MSVC v145).
 
  ### Cross Compiling on GNU/Linux
- You need [dotnet-8 SDK for Linux](https://dotnet.microsoft.com/en-us/download/dotnet) for .NET apps and x86_64-w64-mingw32 tool-chain for compiling the UnlockerStub to dll. Take Debian as an example, `apt install mingw-w64` installs the MinGW tool-chain. Finally, use `make` to build.
+ You need the [.NET 10 SDK for Linux](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) (or newer) for .NET apps and x86_64-w64-mingw32 tool-chain for compiling the UnlockerStub to dll. Take Debian as an example, `apt install mingw-w64` installs the MinGW tool-chain. Finally, use `make` to build.
 
  ## Usage
- - Make sure you have the [.NET Desktop Runtime 8.0.0](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-desktop-8.0.0-windows-x64-installer) (Usually it should come installed)
+ - Make sure you have the [.NET Desktop Runtime 10.0 (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) installed.
  - Run the exe and click 'Start Game'
  - If it is your first time running, unlocker will attempt to find your game through the registry. If it fails, then it will ask you to either browse or run the game.
  - Place the compiled exe anywhere you want (except for the game folder)
@@ -42,13 +42,13 @@
  - 如果需要更新我会尽快更新
 
 ## 编译
- - 用VS2022编译
+ - 使用 VS2026 Community Edition 编译，安装 [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)（或更新版本）和“使用 C++ 的桌面开发”工作负载（MSVC v145）。
 
 ### GNU/Linux 上交叉编译
 见 [Cross Compiling on GNU/Linux](#cross-compiling-on-gnulinux)
 
 ## 食用指南
- - 运行前确保系统已安装[.NET Desktop Runtime 8.0.0](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-desktop-8.0.0-windows-x64-installer) (一般来说系统自带就有)
+ - 运行前确保系统已安装 [.NET Desktop Runtime 10.0 (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)。
  - 第一次运行的话先以管理员运行，解锁器会尝试通过注册表寻找游戏路经，如果找不到的话会提示你浏览游戏位置或者开启游戏
  - 解锁器放哪都行
  - 运行之前确保游戏是关闭的
